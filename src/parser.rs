@@ -6,7 +6,7 @@ use crate::log::info;
 use crate::parser::Op::Xread;
 use crate::stream::{StreamEntry, StreamId};
 
-use crate::AUTO_SENTINEL;
+use crate::{AUTO_SENTINEL, MAX_ID_SENTINEL};
 
 #[derive(Debug)]
 pub enum Op {
@@ -390,6 +390,10 @@ fn parse_xrange_start(start_id: String) -> Result<StreamId, ParsingError> {
             milisecond_time: 0,
             serial_num: 1,
         });
+    }
+
+    if start_id == "$" {
+        return Ok(StreamId { milisecond_time: MAX_ID_SENTINEL, serial_num: MAX_ID_SENTINEL })
     }
 
     let parts: Vec<&str> = start_id.split("-").collect();

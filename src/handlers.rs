@@ -8,6 +8,7 @@ use itertools::Itertools;
 
 use tokio::sync::RwLock;
 
+use crate::MAX_ID_SENTINEL;
 use crate::entry::Entry;
 use crate::entry::EntryType;
 use crate::log::info;
@@ -345,8 +346,9 @@ async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryAr
 
         match entry.val {
             EntryType::Stream(ref s) => {
+                let id = if kip.id.milisecond_time == MAX_ID_SENTINEL { &s.latest_id } else { &kip.id }; 
                 let r: Vec<RespItem> = s
-                    .read(&kip.id)
+                    .read(id)
                     .iter()
                     .map(|&x| entry_to_resp_arr(x))
                     .collect();
