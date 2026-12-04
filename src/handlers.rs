@@ -312,6 +312,7 @@ pub async fn handle_xread(
     block_milis: Option<u64>,
     arr_value: EntryArc,
 ) -> String {
+    info(&format!("block milis: {}", block_milis.unwrap()));
     if let Some(milis) = block_milis {
         let mut elapsed: u64 = 0;
         let mut res = do_handle_xread_single(&kips, &arr_value).await;

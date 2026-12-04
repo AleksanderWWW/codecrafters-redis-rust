@@ -393,7 +393,6 @@ fn parse_xrange_start(start_id: String) -> Result<StreamId, ParsingError> {
     }
 
     if start_id == "$" {
-        info("got $");
         return Ok(StreamId { milisecond_time: MAX_ID_SENTINEL, serial_num: MAX_ID_SENTINEL })
     }
 
