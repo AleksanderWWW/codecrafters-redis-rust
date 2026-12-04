@@ -347,6 +347,7 @@ async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryAr
         match entry.val {
             EntryType::Stream(ref s) => {
                 let id = if kip.id.milisecond_time == MAX_ID_SENTINEL { &s.latest_id } else { &kip.id }; 
+                info(&format!("{:?}", id));
                 let r: Vec<RespItem> = s
                     .read(id)
                     .iter()
