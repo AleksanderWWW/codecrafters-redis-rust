@@ -312,11 +312,7 @@ pub async fn handle_xread(
     block_milis: Option<u64>,
     arr_value: EntryArc,
 ) -> String {
-    if let Some(mut milis) = block_milis {
-        if milis == 0 {
-             milis = AUTO_SENTINEL;
-        }
-        info(&format!("milis: {:?}", milis));
+    if let Some(milis) = block_milis {
         let mut elapsed: u64 = 0;
         let mut res = do_handle_xread_single(&kips, &arr_value).await;
 
@@ -324,9 +320,9 @@ pub async fn handle_xread(
             if res != serialize_resp_item(&RespItem::Array(vec![])) {
                 return res;
             }
-            sleep(std::time::Duration::from_millis(10)).await;
+            sleep(std::time::Duration::from_millis(1)).await;
             res = do_handle_xread_single(&kips, &arr_value).await;
-            elapsed += 10;
+            elapsed += 1;
         }
         return make_null_array_message();
     } else {
