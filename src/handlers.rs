@@ -8,7 +8,7 @@ use itertools::Itertools;
 
 use tokio::sync::RwLock;
 
-use crate::{AUTO_SENTINEL, MAX_ID_SENTINEL};
+use crate::MAX_ID_SENTINEL;
 use crate::entry::Entry;
 use crate::entry::EntryType;
 use crate::log::info;
@@ -316,18 +316,41 @@ pub async fn handle_xread(
         let mut elapsed: u64 = 0;
         let mut res = do_handle_xread_single(&kips, &arr_value).await;
 
+        let effective_kips: Vec<StreamKeyIdPair> = if kips[0].id.milisecond_time == MAX_ID_SENTINEL {
+            let Some(latest_id) = get_latest_entry_id(kips[0].key.clone(), arr_value.clone()).await else {
+               return make_null_array_message(); 
+            };
+            vec![StreamKeyIdPair{ key: kips[0].key.clone(), id: latest_id }]
+        } else {
+            kips
+        };
+
         while should_keep_blocking(milis, elapsed) {
             if res != serialize_resp_item(&RespItem::Array(vec![])) {
                 return res;
             }
-            sleep(std::time::Duration::from_millis(1)).await;
-            res = do_handle_xread_single(&kips, &arr_value).await;
-            elapsed += 1;
+            sleep(std::time::Duration::from_millis(10)).await;
+            res = do_handle_xread_single(&effective_kips, &arr_value).await;
+            elapsed += 10;
         }
         return make_null_array_message();
     } else {
         return do_handle_xread_single(&kips, &arr_value).await;
     }
+}
+
+async fn get_latest_entry_id(key: String, arr_value: EntryArc) -> Option<StreamId> {
+    let db = arr_value.read().await;
+
+    let Some(entry) = db.get(&key) else {
+            return None
+    };
+
+    let EntryType::Stream(s) = entry.val.clone() else {
+        return None
+    };
+
+    Some(s.latest_id)
 }
 
 fn should_keep_blocking(milis: u64, elapsed: u64) -> bool {
@@ -346,10 +369,8 @@ async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryAr
 
         match entry.val {
             EntryType::Stream(ref s) => {
-                let id = if kip.id.milisecond_time == MAX_ID_SENTINEL { &s.latest_id } else { &kip.id }; 
-                info(&format!("{:?}", id));
                 let r: Vec<RespItem> = s
-                    .read(id)
+                    .read(&kip.id)
                     .iter()
                     .map(|&x| entry_to_resp_arr(x))
                     .collect();
