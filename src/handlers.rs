@@ -8,7 +8,7 @@ use itertools::Itertools;
 
 use tokio::sync::RwLock;
 
-use crate::MAX_ID_SENTINEL;
+use crate::{AUTO_SENTINEL, MAX_ID_SENTINEL};
 use crate::entry::Entry;
 use crate::entry::EntryType;
 use crate::log::info;
@@ -312,8 +312,10 @@ pub async fn handle_xread(
     block_milis: Option<u64>,
     arr_value: EntryArc,
 ) -> String {
-    info(&format!("block milis: {}", block_milis.unwrap()));
-    if let Some(milis) = block_milis {
+    if let Some(mut milis) = block_milis {
+        if milis == 0 {
+             milis = AUTO_SENTINEL;
+        }
         let mut elapsed: u64 = 0;
         let mut res = do_handle_xread_single(&kips, &arr_value).await;
 
