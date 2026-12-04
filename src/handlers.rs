@@ -316,6 +316,7 @@ pub async fn handle_xread(
         if milis == 0 {
              milis = AUTO_SENTINEL;
         }
+        info(&format!("milis: {:?}", milis));
         let mut elapsed: u64 = 0;
         let mut res = do_handle_xread_single(&kips, &arr_value).await;
 
