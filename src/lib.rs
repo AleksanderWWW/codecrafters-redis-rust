@@ -1,4 +1,5 @@
 pub mod entry;
+pub mod errors;
 pub mod handlers;
 pub mod log;
 pub mod parser;

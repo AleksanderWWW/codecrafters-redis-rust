@@ -2,17 +2,19 @@ use std::cmp::min;
 use std::collections::vec_deque::Iter;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
-use tokio::time::{sleep, Duration, Instant};
+use tokio::time::{Duration, Instant, sleep};
 
 use itertools::Itertools;
 
 use tokio::sync::RwLock;
 
 use crate::entry::Entry;
-use crate::log::info;
 use crate::entry::EntryType;
+use crate::log::info;
 use crate::parser::StreamKeyIdPair;
-use crate::stream::{RespItem, Stream, StreamEntry, StreamId, entry_to_resp_arr, serialize_resp_item};
+use crate::stream::{
+    RespItem, Stream, StreamEntry, StreamId, entry_to_resp_arr, serialize_resp_item,
+};
 
 type EntryArc = Arc<RwLock<HashMap<String, Entry>>>;
 
@@ -83,7 +85,10 @@ pub async fn handle_push(
 ) -> String {
     let mut db = arr_value.write().await;
 
-    let arr = db.entry(k).or_insert_with(|| Entry { val: EntryType::List(VecDeque::default()), expires_at: None });
+    let arr = db.entry(k).or_insert_with(|| Entry {
+        val: EntryType::List(VecDeque::default()),
+        expires_at: None,
+    });
 
     if arr.is_expired() {
         arr.val = EntryType::List(VecDeque::new());
@@ -97,9 +102,9 @@ pub async fn handle_push(
                 ArrOpType::Left => _arr.push_front(v.to_string()),
             }
         }
-        return make_int_message(_arr.len() as i64)
+        return make_int_message(_arr.len() as i64);
     } else {
-        return make_wrongtype_message()
+        return make_wrongtype_message();
     }
 }
 
@@ -112,12 +117,12 @@ pub async fn handle_lrange(key: String, start: i32, stop: i32, arr_value: EntryA
 
             let entry = match db.get(&key) {
                 Some(en) => en,
-                None => return make_empty_range_message()
+                None => return make_empty_range_message(),
             };
-            
+
             let arr = match entry.val {
                 EntryType::List(ref arr) => arr,
-                _ => return make_wrongtype_message()
+                _ => return make_wrongtype_message(),
             };
 
             let u_start: usize = match start < 0 {
@@ -168,14 +173,13 @@ pub async fn handle_llen(k: String, arr_value: EntryArc) -> String {
     let db = arr_value.read().await;
 
     let Some(entry) = db.get(&k) else {
-        return make_int_message(0)
+        return make_int_message(0);
     };
 
     match entry.val {
         EntryType::List(ref arr) => return make_int_message(arr.len() as i64),
         _ => return make_wrongtype_message(),
     };
-    
 }
 
 pub async fn handle_lpop(k: String, n: Option<u64>, arr_value: EntryArc) -> String {
@@ -186,19 +190,15 @@ pub async fn handle_lpop(k: String, n: Option<u64>, arr_value: EntryArc) -> Stri
     };
 
     let EntryType::List(ref mut arr) = entry.val else {
-        return make_wrongtype_message()
+        return make_wrongtype_message();
     };
 
     let msg = match n {
-        None => {
-            match arr.pop_front() {
-                None => make_empty_message(),
-                Some(elem) => make_string_message(&elem),
-            }
-        }
-        Some(n_elems) => {
-            do_lpop(n_elems, arr)
-        }
+        None => match arr.pop_front() {
+            None => make_empty_message(),
+            Some(elem) => make_string_message(&elem),
+        },
+        Some(n_elems) => do_lpop(n_elems, arr),
     };
 
     msg
@@ -206,7 +206,7 @@ pub async fn handle_lpop(k: String, n: Option<u64>, arr_value: EntryArc) -> Stri
 
 fn do_lpop(n_elems: u64, val: &mut VecDeque<String>) -> String {
     let n_to_remove = min(n_elems, val.len() as u64);
-    let mut removed_elems: Vec<String> = vec!();
+    let mut removed_elems: Vec<String> = vec![];
 
     for _ in 0..n_to_remove {
         match val.pop_front() {
@@ -219,7 +219,6 @@ fn do_lpop(n_elems: u64, val: &mut VecDeque<String>) -> String {
 }
 
 pub async fn handle_blpop(k: String, timeout: f64, arr_value: EntryArc) -> String {
-    
     let deadline = Instant::now() + Duration::from_millis((timeout * 1000.0) as u64);
 
     let has_timeout = timeout > 0.0;
@@ -228,12 +227,11 @@ pub async fn handle_blpop(k: String, timeout: f64, arr_value: EntryArc) -> Strin
         let popped_val = {
             let mut db = arr_value.write().await;
 
-            
             if let Some(entry) = db.get_mut(&k) {
                 if let EntryType::List(ref mut arr) = entry.val {
                     arr.pop_front()
                 } else {
-                    return make_wrongtype_message()
+                    return make_wrongtype_message();
                 }
             } else {
                 None
@@ -245,7 +243,7 @@ pub async fn handle_blpop(k: String, timeout: f64, arr_value: EntryArc) -> Strin
         }
 
         if has_timeout && Instant::now() > deadline {
-            return make_null_array_message()
+            return make_null_array_message();
         }
         sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -255,75 +253,84 @@ pub async fn handle_type(k: String, arr_value: EntryArc) -> String {
     let db = arr_value.read().await;
 
     let Some(entry) = db.get(&k) else {
-        return make_simple_string_message("none")
+        return make_simple_string_message("none");
     };
 
     match entry.val {
         EntryType::List(_) => return make_simple_string_message("list"),
         EntryType::Str(_) => return make_simple_string_message("string"),
-        EntryType::Stream(_) => return make_simple_string_message("stream")
+        EntryType::Stream(_) => return make_simple_string_message("stream"),
     }
 }
 
 pub async fn handle_xadd(k: String, se: StreamEntry, arr_value: EntryArc) -> String {
     let mut db = arr_value.write().await;
 
-    let entry = db.entry(k).or_insert_with(|| {
-        Entry::new(EntryType::Stream(Stream::new(None)))
-    });
+    let entry = db
+        .entry(k)
+        .or_insert_with(|| Entry::new(EntryType::Stream(Stream::new(None))));
 
     match entry.val {
-        EntryType::Stream(ref mut s) => {
-            match s.insert(se) {
-                Err(e) => return make_error_message(e),
-                Ok(pid) => return make_bulk_string(
-                    &format!("{}-{}", pid.milisecond_time, pid.serial_num)
-                )
+        EntryType::Stream(ref mut s) => match s.insert(se) {
+            Err(e) => return make_error_message(e),
+            Ok(pid) => {
+                return make_bulk_string(&format!("{}-{}", pid.milisecond_time, pid.serial_num));
             }
         },
-        _ => return make_wrongtype_message()
+        _ => return make_wrongtype_message(),
     }
 }
 
-pub async fn handle_xrange(k: String, start: StreamId, stop: StreamId, arr_value: EntryArc) -> String {
+pub async fn handle_xrange(
+    k: String,
+    start: StreamId,
+    stop: StreamId,
+    arr_value: EntryArc,
+) -> String {
     let db = arr_value.read().await;
 
     let Some(entry) = db.get(&k) else {
-        return make_error_message("key not found")
+        return make_error_message("key not found");
     };
 
     match entry.val {
         EntryType::Stream(ref s) => {
-            let r: Vec<RespItem> = s.range(start, stop).iter().map(|&x| {
-                entry_to_resp_arr(x)
-            }).collect();
+            let r: Vec<RespItem> = s
+                .range(start, stop)
+                .iter()
+                .map(|&x| entry_to_resp_arr(x))
+                .collect();
             serialize_resp_item(&RespItem::Array(r))
-        },
-        _ => make_wrongtype_message()
+        }
+        _ => make_wrongtype_message(),
     }
 }
 
-pub async fn handle_xread(kips: Vec<StreamKeyIdPair>, block_milis: Option<u64>, arr_value: EntryArc) -> String {
+pub async fn handle_xread(
+    kips: Vec<StreamKeyIdPair>,
+    block_milis: Option<u64>,
+    arr_value: EntryArc,
+) -> String {
     if let Some(milis) = block_milis {
         let mut elapsed: u64 = 0;
         let mut res = do_handle_xread_single(&kips, &arr_value).await;
 
         while should_keep_blocking(milis, elapsed) {
-            if res != serialize_resp_item(&RespItem::Array(vec!())) { 
-                return res 
+            if res != serialize_resp_item(&RespItem::Array(vec![])) {
+                return res;
             }
             sleep(std::time::Duration::from_millis(10)).await;
             res = do_handle_xread_single(&kips, &arr_value).await;
             elapsed += 10;
         }
-        return make_null_array_message()
+        return make_null_array_message();
     } else {
-        return do_handle_xread_single(&kips, &arr_value).await
+        return do_handle_xread_single(&kips, &arr_value).await;
     }
 }
 
 fn should_keep_blocking(milis: u64, elapsed: u64) -> bool {
-    milis == 0 || milis > elapsed    
+    milis == 0 || milis > elapsed
 }
 
 async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryArc) -> String {
@@ -338,17 +345,17 @@ async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryAr
 
         match entry.val {
             EntryType::Stream(ref s) => {
-                let r: Vec<RespItem> = s.read(&kip.id).iter().map(|&x| {
-                    entry_to_resp_arr(x)
-                }).collect();
+                let r: Vec<RespItem> = s
+                    .read(&kip.id)
+                    .iter()
+                    .map(|&x| entry_to_resp_arr(x))
+                    .collect();
                 if r.is_empty() {
                     continue;
                 }
 
-                let stream_result = RespItem::Array(vec![
-                    RespItem::Bulk(kip.key.clone()),
-                    RespItem::Array(r),
-                ]);
+                let stream_result =
+                    RespItem::Array(vec![RespItem::Bulk(kip.key.clone()), RespItem::Array(r)]);
 
                 res.push(stream_result);
             }
@@ -361,7 +368,6 @@ async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryAr
 pub async fn handle_err() -> String {
     make_empty_message()
 }
-
 
 fn make_error_message(val: &str) -> String {
     format!("-ERR {}\r\n", val)
@@ -420,8 +426,6 @@ fn make_wrongtype_message() -> String {
 }
 
 pub fn make_array_message(arr: Vec<String>) -> String {
-    let mapped = arr.iter().map(|elem| {
-        make_bulk_string(elem)
-    }).join("");
+    let mapped = arr.iter().map(|elem| make_bulk_string(elem)).join("");
     format!("*{}\r\n{}", arr.len(), mapped)
 }

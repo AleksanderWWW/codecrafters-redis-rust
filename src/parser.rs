@@ -1,12 +1,12 @@
 use std::{collections::HashMap, slice::Iter};
 
 use crate::entry::EntryType;
+use crate::errors::{ParsingError, ParsingErrorKind};
 use crate::log::info;
 use crate::parser::Op::Xread;
 use crate::stream::{StreamEntry, StreamId};
 
 use crate::AUTO_SENTINEL;
-
 
 #[derive(Debug)]
 pub enum Op {
@@ -23,37 +23,51 @@ pub enum Op {
     Type(String),
     XAdd(String, StreamEntry),
     Xrange(String, StreamId, StreamId),
-    Xread(Vec<StreamKeyIdPair>, Option<u64>)
+    Xread(Vec<StreamKeyIdPair>, Option<u64>),
 }
 
 #[derive(Debug)]
 pub struct StreamKeyIdPair {
     pub key: String,
-    pub id: StreamId
+    pub id: StreamId,
 }
 
 const MAX_ARGS: usize = 10_000;
 
-pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
+pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
     let mut ri = req.iter();
 
     // first byte
     match ri.next() {
         Some(val) => {
             if *val != b'*' {
-                return Err("invalid message");
+                return Err(ParsingError::new(
+                    ParsingErrorKind::MalformedMessageError,
+                    format!("message must start with '*', got '{}'", *val),
+                ));
             }
         }
-        None => return Err("invalid message"),
+        None => {
+            return Err(ParsingError::new(
+                ParsingErrorKind::MalformedMessageError,
+                String::from("message too short"),
+            ));
+        }
     };
 
-    let num_args = match get_num_bytes(&mut ri) {
-        None => return Err("invalid message"),
-        Some(val) => val,
-    };
+    let num_args = get_num_bytes(&mut ri);
+    if num_args == 0 {
+        return Err(ParsingError::new(
+            ParsingErrorKind::MalformedMessageError,
+            String::from("message too short"),
+        ));
+    }
 
     if num_args > MAX_ARGS {
-        return Err("too many arguments");
+        return Err(ParsingError::new(
+            ParsingErrorKind::ArgumentError,
+            String::from("too many arguments"),
+        ));
     }
 
     let mut args: Vec<String> = Vec::with_capacity(num_args);
@@ -67,7 +81,10 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         "ping" => Ok(Op::Ping),
         "echo" => {
             if args.len() < 2 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let msg = args[1].clone();
                 Ok(Op::Echo(msg))
@@ -75,7 +92,10 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "get" => {
             if args.len() < 2 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 Ok(Op::Get(key))
@@ -83,7 +103,10 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "set" => {
             if args.len() < 3 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let (key, val) = (args[1].clone(), args[2].clone());
                 let mut ttl: Option<u128> = None;
@@ -99,7 +122,10 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "rpush" => {
             if args.len() < 3 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 let mut res: Vec<String> = vec![];
@@ -112,7 +138,10 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "lpush" => {
             if args.len() < 3 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 let mut res: Vec<String> = vec![];
@@ -125,17 +154,30 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "lrange" => {
             if args.len() < 4 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
 
                 let start = match args[2].trim().parse::<i32>() {
-                    Err(_) => return Err("invalid message"),
+                    Err(err) => {
+                        return Err(ParsingError::new(
+                            ParsingErrorKind::ArgumentError,
+                            format!("failed to convert argument to i32: {:?}", err),
+                        ));
+                    }
                     Ok(val) => Some(val),
                 };
 
                 let stop = match args[3].trim().parse::<i32>() {
-                    Err(_) => return Err("invalid message"),
+                    Err(err) => {
+                        return Err(ParsingError::new(
+                            ParsingErrorKind::ArgumentError,
+                            format!("failed to convert argument to i32: {:?}", err),
+                        ));
+                    }
                     Ok(val) => Some(val),
                 };
 
@@ -144,7 +186,10 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "llen" => {
             if args.len() < 2 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 Ok(Op::Llen(key))
@@ -152,38 +197,55 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "lpop" => {
             if args.len() < 2 {
-                Err("too few arguments to LPOP")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 if args.len() == 3 {
                     let n = match args[2].trim().parse::<u64>() {
-                        Err(_) => return Err("could not parse the second argument"),
-                        Ok(val) => val
+                        Err(err) => {
+                            return Err(ParsingError::new(
+                                ParsingErrorKind::ArgumentError,
+                                format!("failed to convert argument to i32: {:?}", err),
+                            ));
+                        }
+                        Ok(val) => val,
                     };
                     Ok(Op::Lpop(key, Some(n)))
                 } else {
                     Ok(Op::Lpop(key, None))
                 }
-                
             }
         }
         "blpop" => {
             if args.len() < 3 {
-                Err("too few arguments to BLPOP")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 let timeout = match args[2].trim().parse::<f64>() {
-                    Err(_) => return Err("could not parse timout to BLPOP"),
-                    Ok(val) => val
+                    Err(err) => {
+                        return Err(ParsingError::new(
+                            ParsingErrorKind::ArgumentError,
+                            format!("failed to convert argument to i32: {:?}", err),
+                        ));
+                    }
+                    Ok(val) => val,
                 };
 
                 Ok(Op::Blpop(key, timeout))
-
             }
         }
         "type" => {
-              if args.len() < 2 {
-                Err("invalid message")
+            if args.len() < 2 {
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 Ok(Op::Type(key))
@@ -191,7 +253,10 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
         }
         "xadd" => {
             if args.len() < 3 {
-                Err("invalid message")
+                Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ))
             } else {
                 let key = args[1].clone();
                 let id = args[2].clone();
@@ -208,20 +273,28 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
                 }
 
                 if id == "*" {
-                    return Ok(Op::XAdd(key, StreamEntry{
-                        entry_id: StreamId{
-                            milisecond_time: AUTO_SENTINEL,
-                            serial_num: AUTO_SENTINEL
+                    return Ok(Op::XAdd(
+                        key,
+                        StreamEntry {
+                            entry_id: StreamId {
+                                milisecond_time: AUTO_SENTINEL,
+                                serial_num: AUTO_SENTINEL,
+                            },
+                            data,
                         },
-                        data
-                    }))
+                    ));
                 }
 
                 let parts: Vec<&str> = id.split("-").collect();
 
                 let mili_time = match parts[0].trim().parse::<u64>() {
-                        Ok(val) => val,
-                        Err(_) => return Err("Could not parse milisecond time from ID")
+                    Ok(val) => val,
+                    Err(_) => {
+                        return Err(ParsingError::new(
+                            ParsingErrorKind::ArgumentError,
+                            String::from("could not parse milisecond time from ID"),
+                        ));
+                    }
                 };
 
                 let seq: u64;
@@ -230,22 +303,33 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
                 } else {
                     seq = match parts[1].trim().parse::<u64>() {
                         Ok(val) => val,
-                        Err(_) => return Err("Could not parse milisecond time from ID")
+                        Err(err) => {
+                            return Err(ParsingError::new(
+                                ParsingErrorKind::ArgumentError,
+                                format!("failed to convert argument to i32: {:?}", err),
+                            ));
+                        }
                     };
                 }
 
-                Ok(Op::XAdd(key, StreamEntry{
-                    entry_id: StreamId{
-                        milisecond_time: mili_time,
-                        serial_num: seq
+                Ok(Op::XAdd(
+                    key,
+                    StreamEntry {
+                        entry_id: StreamId {
+                            milisecond_time: mili_time,
+                            serial_num: seq,
+                        },
+                        data,
                     },
-                    data
-                }))
+                ))
             }
-        },
+        }
         "xrange" => {
             if args.len() < 4 {
-                return Err("invalid message")
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ));
             }
             let key = args[1].clone();
             let start_id = args[2].clone();
@@ -253,12 +337,15 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
 
             let start = parse_xrange_start(start_id)?;
             let stop = parse_xrange_stop(stop_id)?;
-            
+
             Ok(Op::Xrange(key, start, stop))
         }
         "xread" => {
             if args.len() < 4 {
-                return Err("invalid message")
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ));
             }
             let is_blocking_call = args[1].to_ascii_lowercase() == "block";
 
@@ -268,79 +355,125 @@ pub fn parse(req: &[u8]) -> Result<Op, &'static str> {
             let mut res: Vec<StreamKeyIdPair> = Vec::with_capacity(num_pairs);
 
             for i in 0..num_pairs {
-                res.push(
-                    StreamKeyIdPair { 
-                        key:args[offset + i].clone(), 
-                        id: parse_xrange_start(args[offset + i + num_pairs].clone())?,
-                    }
-                );
+                res.push(StreamKeyIdPair {
+                    key: args[offset + i].clone(),
+                    id: parse_xrange_start(args[offset + i + num_pairs].clone())?,
+                });
             }
 
             if is_blocking_call {
-                if let Ok(milis) = args[2].clone().trim().parse::<u64>() {
-                    return Ok(Xread(res, Some(milis)))
+                match args[2].clone().trim().parse::<u64>() {
+                    Ok(milis) => return Ok(Xread(res, Some(milis))),
+                    Err(err) => {
+                        return Err(ParsingError::new(
+                            ParsingErrorKind::ArgumentError,
+                            format!("failed to convert argument to i32: {:?}", err),
+                        ));
+                    }
                 }
-                return Err("Could not parse miliseconds for the BLOCK command")
             }
 
             Ok(Xread(res, None))
         }
-        _ => Err("invalid message"),
+        _ => {
+            return Err(ParsingError::new(
+                ParsingErrorKind::MalformedMessageError,
+                String::from("unrecoginsed command"),
+            ));
+        }
     }
 }
 
-fn parse_xrange_start(start_id: String) -> Result<StreamId, &'static str> {
+fn parse_xrange_start(start_id: String) -> Result<StreamId, ParsingError> {
     if start_id == "-" {
-        return Ok(StreamId { milisecond_time: 0, serial_num: 1 })
+        return Ok(StreamId {
+            milisecond_time: 0,
+            serial_num: 1,
+        });
     }
 
     let parts: Vec<&str> = start_id.split("-").collect();
     let start: StreamId = {
         let mili_time = match parts[0].trim().parse::<u64>() {
-                Ok(val) => val,
-                Err(_) => return Err("Could not parse milisecond time from ID")
-            };
+            Ok(val) => val,
+            Err(_) => {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("could not parse milisecond time from ID"),
+                ));
+            }
+        };
         if parts.len() == 1 {
-            StreamId{milisecond_time: mili_time, serial_num: 0}
+            StreamId {
+                milisecond_time: mili_time,
+                serial_num: 0,
+            }
         } else {
             let seq = match parts[1].trim().parse::<u64>() {
                 Ok(val) => val,
-                Err(_) => return Err("Could not parse sequence number from ID")
+                Err(_) => {
+                    return Err(ParsingError::new(
+                        ParsingErrorKind::ArgumentError,
+                        String::from("could not parse sequence number from ID"),
+                    ));
+                }
             };
-            StreamId { milisecond_time: mili_time, serial_num: seq }
+            StreamId {
+                milisecond_time: mili_time,
+                serial_num: seq,
+            }
         }
     };
     Ok(start)
 }
 
-fn parse_xrange_stop(stop_id: String) -> Result<StreamId, &'static str> {
+fn parse_xrange_stop(stop_id: String) -> Result<StreamId, ParsingError> {
     if stop_id == "+" {
-        return Ok(StreamId{milisecond_time: AUTO_SENTINEL, serial_num: AUTO_SENTINEL});
+        return Ok(StreamId {
+            milisecond_time: AUTO_SENTINEL,
+            serial_num: AUTO_SENTINEL,
+        });
     }
     let parts: Vec<&str> = stop_id.split("-").collect();
     let stop: StreamId = {
         let mili_time = match parts[0].trim().parse::<u64>() {
-                Ok(val) => val,
-                Err(_) => return Err("Could not parse milisecond time from ID")
-            };
+            Ok(val) => val,
+            Err(_) => {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("could not parse milisecond time from ID"),
+                ));
+            }
+        };
         if parts.len() == 1 {
-            StreamId{milisecond_time: mili_time, serial_num: AUTO_SENTINEL}
+            StreamId {
+                milisecond_time: mili_time,
+                serial_num: AUTO_SENTINEL,
+            }
         } else {
             let seq = match parts[1].trim().parse::<u64>() {
                 Ok(val) => val,
-                Err(_) => return Err("Could not parse sequence number from ID")
+                Err(_) => {
+                    return Err(ParsingError::new(
+                        ParsingErrorKind::ArgumentError,
+                        String::from("could not parse milisecond time from ID"),
+                    ));
+                }
             };
-            StreamId { milisecond_time: mili_time, serial_num: seq }
+            StreamId {
+                milisecond_time: mili_time,
+                serial_num: seq,
+            }
         }
     };
     Ok(stop)
 }
 
-fn get_num_bytes(ri: &mut Iter<'_, u8>) -> Option<usize> {
+fn get_num_bytes(ri: &mut Iter<'_, u8>) -> usize {
     let mut num_bytes: usize = 0;
     loop {
         match ri.next() {
-            None => return None,
+            None => return 0,
             Some(&val) => {
                 if val == b'\r' {
                     continue;
@@ -356,24 +489,37 @@ fn get_num_bytes(ri: &mut Iter<'_, u8>) -> Option<usize> {
         }
     }
 
-    Some(num_bytes)
+    num_bytes
 }
 
-fn parse_bulk_string(ri: &mut Iter<'_, u8>) -> Result<String, &'static str> {
+fn parse_bulk_string(ri: &mut Iter<'_, u8>) -> Result<String, ParsingError> {
     match ri.next() {
         Some(&b'$') => {}
-        _ => return Err("invalid message: expected '$'"),
+        _ => {
+            return Err(ParsingError::new(
+                ParsingErrorKind::MalformedMessageError,
+                format!("failed to parse bulk string - expected '$' not found"),
+            ));
+        }
     }
 
-    let num_bytes = match get_num_bytes(ri) {
-        None => return Err("invalid message"),
-        Some(val) => val,
+    let num_bytes = get_num_bytes(ri);
+    if num_bytes == 0 {
+        return Err(ParsingError::new(
+            ParsingErrorKind::MalformedMessageError,
+            format!("failed to parse bulk string- message too short"),
+        ));
     };
 
     let mut s: Vec<u8> = Vec::with_capacity(num_bytes);
     for _ in 0..num_bytes {
         match ri.next() {
-            None => return Err("invalid message"),
+            None => {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::MalformedMessageError,
+                    format!("failed to parse bulk string- message too short"),
+                ));
+            }
             Some(&val) => s.push(val),
         }
     }
@@ -381,8 +527,18 @@ fn parse_bulk_string(ri: &mut Iter<'_, u8>) -> Result<String, &'static str> {
     // consume the last \r\n
     match (ri.next(), ri.next()) {
         (Some(&b'\r'), Some(&b'\n')) => {}
-        _ => return Err("invalid message: missing trailing CRLF"),
+        _ => {
+            return Err(ParsingError::new(
+                ParsingErrorKind::MalformedMessageError,
+                format!("invalid message: missing trailing CRLF"),
+            ));
+        }
     }
 
-    String::from_utf8(s).map_err(|_| "invalid message")
+    String::from_utf8(s).map_err(|err| {
+        ParsingError::new(
+            ParsingErrorKind::MalformedMessageError,
+            format!("failed to parse bulk string: {}", err),
+        )
+    })
 }

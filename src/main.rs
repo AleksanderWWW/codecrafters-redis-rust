@@ -9,7 +9,9 @@ use tokio::net::TcpListener;
 
 use codecrafters_redis::entry::Entry;
 use codecrafters_redis::handlers::{
-    ArrOpType, handle_blpop, handle_echo, handle_err, handle_get, handle_llen, handle_lpop, handle_lrange, handle_ping, handle_push, handle_set, handle_type, handle_xadd, handle_xrange, handle_xread
+    ArrOpType, handle_blpop, handle_echo, handle_err, handle_get, handle_llen, handle_lpop,
+    handle_lrange, handle_ping, handle_push, handle_set, handle_type, handle_xadd, handle_xrange,
+    handle_xread,
 };
 use codecrafters_redis::log::{error, info};
 
@@ -97,7 +99,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         handle_xadd(k, se, data_cl.clone()).await
                     }
                     Ok(Op::Xrange(k, start, stop)) => {
-                        info(&format!("XRANGE {} {} {}", k, start.to_string(), stop.to_string()));
+                        info(&format!(
+                            "XRANGE {} {} {}",
+                            k,
+                            start.to_string(),
+                            stop.to_string()
+                        ));
                         handle_xrange(k, start, stop, data_cl.clone()).await
                     }
                     Ok(Op::Xread(kip, block_milis)) => {
@@ -105,7 +112,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         handle_xread(kip, block_milis, data_cl.clone()).await
                     }
                     Err(err) => {
-                        error(err);
+                        error(&err.msg());
                         handle_err().await
                     }
                 };

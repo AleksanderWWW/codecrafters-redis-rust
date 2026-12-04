@@ -1,13 +1,15 @@
-use std::{collections::VecDeque, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    collections::VecDeque,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use crate::stream::Stream;
-
 
 #[derive(Debug, Clone)]
 pub enum EntryType {
     Str(String),
     List(VecDeque<String>),
-    Stream(Stream)
+    Stream(Stream),
 }
 
 #[derive(Debug, Clone)]

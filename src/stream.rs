@@ -1,7 +1,10 @@
-use std::{cmp::max, collections::{BTreeMap, HashMap}};
-use std::time::{SystemTime, UNIX_EPOCH};
-use std::ops::Bound::{Included, Excluded, Unbounded};
 use itertools::Itertools;
+use std::ops::Bound::{Excluded, Included, Unbounded};
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    cmp::max,
+    collections::{BTreeMap, HashMap},
+};
 
 use crate::{AUTO_SENTINEL, handlers::make_bulk_string};
 
@@ -15,22 +18,22 @@ pub fn current_timestamp_millis() -> u64 {
 #[derive(Debug, Clone, Eq, PartialEq, PartialOrd, Ord, Copy)]
 pub struct StreamId {
     pub milisecond_time: u64,
-    pub serial_num: u64
+    pub serial_num: u64,
 }
 
 impl StreamId {
     pub fn replace_ms_time(&self, val: u64) -> Self {
         return Self {
             milisecond_time: val,
-            serial_num: self.serial_num
-        }
+            serial_num: self.serial_num,
+        };
     }
 
     pub fn replace_seq(&self, val: u64) -> Self {
         return Self {
             milisecond_time: self.milisecond_time,
-            serial_num: val
-        }
+            serial_num: val,
+        };
     }
 
     pub fn to_string(&self) -> String {
@@ -38,13 +41,11 @@ impl StreamId {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct StreamEntry {
     pub entry_id: StreamId,
-    pub data: HashMap<String, String>
+    pub data: HashMap<String, String>,
 }
-
 
 pub enum RespItem {
     Bulk(String),
@@ -74,7 +75,6 @@ pub fn entry_to_resp_arr(entry: &StreamEntry) -> RespItem {
     ])
 }
 
-
 #[derive(Debug, Clone)]
 pub struct Stream {
     pub entries: BTreeMap<StreamId, StreamEntry>,
@@ -88,11 +88,17 @@ impl Stream {
 
             let mut entries = BTreeMap::new();
             entries.insert(id, v);
-            Self {entries, latest_id: id}
+            Self {
+                entries,
+                latest_id: id,
+            }
         } else {
-            Self{
-                entries: BTreeMap::new(), 
-                latest_id: StreamId { milisecond_time: 0, serial_num: 0},
+            Self {
+                entries: BTreeMap::new(),
+                latest_id: StreamId {
+                    milisecond_time: 0,
+                    serial_num: 0,
+                },
             }
         }
     }
@@ -100,15 +106,16 @@ impl Stream {
     pub fn insert(&mut self, val: StreamEntry) -> Result<StreamId, &'static str> {
         let id = val.entry_id;
         if id.milisecond_time == 0 && id.serial_num == 0 {
-            return Err("The ID specified in XADD must be greater than 0-0")
+            return Err("The ID specified in XADD must be greater than 0-0");
         }
 
         let mut parsed_id = id;
         if parsed_id.milisecond_time == AUTO_SENTINEL {
             // account for clock skew - don't allow to go back in time
-            parsed_id = parsed_id.replace_ms_time(
-                max(current_timestamp_millis(), self.latest_id.milisecond_time)
-            )
+            parsed_id = parsed_id.replace_ms_time(max(
+                current_timestamp_millis(),
+                self.latest_id.milisecond_time,
+            ))
         }
         if parsed_id.serial_num == AUTO_SENTINEL {
             if parsed_id.milisecond_time == self.latest_id.milisecond_time {
@@ -120,8 +127,10 @@ impl Stream {
             }
         }
 
-        if parsed_id <= self.latest_id{
-            return Err("The ID specified in XADD is equal or smaller than the target stream top item")
+        if parsed_id <= self.latest_id {
+            return Err(
+                "The ID specified in XADD is equal or smaller than the target stream top item",
+            );
         }
         self.entries.insert(parsed_id, val);
         self.latest_id = parsed_id;
@@ -129,26 +138,21 @@ impl Stream {
     }
 
     pub fn range(&self, mut start: StreamId, stop: StreamId) -> Vec<&StreamEntry> {
-        let mut res: Vec<&StreamEntry> = vec!();
+        let mut res: Vec<&StreamEntry> = vec![];
         if start.serial_num == AUTO_SENTINEL {
             start = start.replace_seq(0)
         }
-        for elem in self.entries.range(
-            (
-                Included(&start), Included(&stop)
-            )
-        ) {
+        for elem in self.entries.range((Included(&start), Included(&stop))) {
             res.push(elem.1);
-        };
+        }
         res
     }
 
     pub fn read(&self, id: &StreamId) -> Vec<&StreamEntry> {
-        self.entries.range(
-            (
-                Excluded(id), Unbounded
-            )
-        ).map(|elem| elem.1).collect()
+        self.entries
+            .range((Excluded(id), Unbounded))
+            .map(|elem| elem.1)
+            .collect()
     }
 
     pub fn get(&self, key: &StreamId) -> Option<&StreamEntry> {
