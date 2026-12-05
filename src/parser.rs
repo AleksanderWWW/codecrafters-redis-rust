@@ -3,7 +3,7 @@ use std::{collections::HashMap, slice::Iter};
 use crate::entry::EntryType;
 use crate::errors::{ParsingError, ParsingErrorKind};
 use crate::log::info;
-use crate::parser::Op::Xread;
+use crate::parser::Op::{Incr, Xread};
 use crate::stream::{StreamEntry, StreamId};
 
 use crate::{AUTO_SENTINEL, MAX_ID_SENTINEL};
@@ -24,6 +24,7 @@ pub enum Op {
     XAdd(String, StreamEntry),
     Xrange(String, StreamId, StreamId),
     Xread(Vec<StreamKeyIdPair>, Option<u64>),
+    Incr(String),
 }
 
 #[derive(Debug)]
@@ -117,7 +118,12 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
                     };
                 }
 
-                Ok(Op::Set(key, EntryType::Str(val), ttl))
+                let entry = match val.trim().parse::<i64>() {
+                    Ok(new_val) => EntryType::Int(new_val),
+                    Err(_) => EntryType::Str(val)
+                };
+
+                Ok(Op::Set(key, entry, ttl))
             }
         }
         "rpush" => {
@@ -374,6 +380,17 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             }
 
             Ok(Xread(res, None))
+        }
+        "incr" => {
+            if args.len() < 2 {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    String::from("not enough arguments"),
+                ));
+            }
+
+            let key = args[1].clone();
+            Ok(Incr(key))
         }
         _ => {
             return Err(ParsingError::new(

@@ -261,6 +261,7 @@ pub async fn handle_type(k: String, arr_value: EntryArc) -> String {
         EntryType::List(_) => return make_simple_string_message("list"),
         EntryType::Str(_) => return make_simple_string_message("string"),
         EntryType::Stream(_) => return make_simple_string_message("stream"),
+        EntryType::Int(_) => return make_simple_string_message("int"),
     }
 }
 
@@ -387,6 +388,31 @@ async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryAr
         }
     }
     serialize_resp_item(&RespItem::Array(res))
+}
+
+
+pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
+    let mut db = arr_value.write().await;
+
+    let entry = match db.get_mut(&key) {
+        Some(e) => e,
+        None => {
+            let new_entry = Entry { val: EntryType::Int(0), expires_at: None };
+            db.insert(key.clone(), new_entry);
+            db.get_mut(&key).expect("entry was just inserted, so this should never run")
+        }
+    };
+
+    info(&format!("{:?}", entry));
+
+    match entry.val {
+        EntryType::Int(num) => {
+            let new_val = num + 1;
+            entry.val = EntryType::Int(new_val);
+            format!(":{}\r\n", new_val)
+        }
+        _ => make_wrongtype_message()
+    }
 }
 
 pub async fn handle_err() -> String {

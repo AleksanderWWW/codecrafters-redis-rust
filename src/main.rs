@@ -11,7 +11,7 @@ use codecrafters_redis::entry::Entry;
 use codecrafters_redis::handlers::{
     ArrOpType, handle_blpop, handle_echo, handle_err, handle_get, handle_llen, handle_lpop,
     handle_lrange, handle_ping, handle_push, handle_set, handle_type, handle_xadd, handle_xrange,
-    handle_xread,
+    handle_xread, handle_incr,
 };
 use codecrafters_redis::log::{error, info};
 
@@ -110,6 +110,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Ok(Op::Xread(kip, block_milis)) => {
                         info(&format!("XREAD {:?}", kip));
                         handle_xread(kip, block_milis, data_cl.clone()).await
+                    }
+                    Ok(Op::Incr(key)) => {
+                        info(&format!("INCR {}", key));
+                        handle_incr(key, &data_cl).await
                     }
                     Err(err) => {
                         error(&err.msg());

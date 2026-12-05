@@ -8,6 +8,7 @@ use crate::stream::Stream;
 #[derive(Debug, Clone)]
 pub enum EntryType {
     Str(String),
+    Int(i64),
     List(VecDeque<String>),
     Stream(Stream),
 }
