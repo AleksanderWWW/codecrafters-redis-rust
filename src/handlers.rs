@@ -403,8 +403,6 @@ pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
         }
     };
 
-    info(&format!("{:?}", entry));
-
     match entry.val {
         EntryType::Int(num) => {
             let new_val = num + 1;
