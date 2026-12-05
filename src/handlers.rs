@@ -410,7 +410,7 @@ pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
             entry.val = EntryType::Int(new_val);
             format!(":{}\r\n", new_val)
         }
-        _ => make_wrongtype_message()
+        _ => String::from("-ERR value is not an integer or out of range\r\n")
     }
 }
 
