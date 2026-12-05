@@ -65,6 +65,7 @@ pub async fn handle_get(k: String, value: EntryArc) -> String {
             } else {
                 let src = match v.val {
                     EntryType::Str(val) => make_bulk_string(&val),
+                    EntryType::Int(val) => make_bulk_string(&format!("{}", val)),
                     _ => make_empty_message(),
                 };
                 src
