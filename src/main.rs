@@ -35,6 +35,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::spawn(async move {
             let mut buf = [0; 512]; // TODO: tokyo mut buf
 
+            let mut did_multi = false;
+
             loop {
                 let bytes_read = match stream.read(&mut buf).await {
                     Ok(0) => {
@@ -115,11 +117,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Ok(Op::Multi) => {
                         info("MULTI");
+                        did_multi = true;
                         handle_multi().await
                     }
                     Ok(Op::Exec) => {
                         info("EXEC");
-                        handle_exec().await
+                        let res = handle_exec(did_multi).await;
+                        did_multi = false;
+                        res
+
                     }
                     Err(err) => {
                         error(&err.msg());
