@@ -1,4 +1,4 @@
-use crate::{handlers::{EntryArc, exec_op, make_array_message}, parser::Op};
+use crate::{handlers::{EntryArc, exec_op, make_simple_array_message}, parser::Op};
 
 pub struct TxState {
     alive: bool,
@@ -33,6 +33,6 @@ impl TxState {
             let res = exec_op(op, arr_value.clone()).await;
             results.push(res);
         };
-        make_array_message(results)
+        make_simple_array_message(results)
     }
 }

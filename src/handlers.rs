@@ -588,3 +588,12 @@ pub async fn exec_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>) -> St
         _ => handle_ping().await
     }
 }
+
+
+pub fn make_simple_array_message(results: Vec<String>) -> String {
+    let mut out = format!("*{}\r\n", results.len());
+    for item in results {
+        out.push_str(&item);
+    }
+    out
+}
