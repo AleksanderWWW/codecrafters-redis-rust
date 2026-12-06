@@ -19,11 +19,11 @@ use crate::stream::{
 
 type EntryArc = Arc<RwLock<HashMap<String, Entry>>>;
 
-pub fn handle_ping() -> String {
+pub async fn handle_ping() -> String {
     make_pong_message()
 }
 
-pub fn handle_echo(val: &str) -> String {
+pub async fn handle_echo(val: &str) -> String {
     make_string_message(val)
 }
 
