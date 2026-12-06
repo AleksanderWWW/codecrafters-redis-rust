@@ -1,4 +1,4 @@
-use crate::parser::Op;
+use crate::{handlers::{EntryArc, exec_op, make_array_message}, parser::Op};
 
 pub struct TxState {
     alive: bool,
@@ -24,5 +24,15 @@ impl TxState {
 
     pub fn enqueue(&mut self, op: Op) -> () {
         self.op_queue.push(op);
+    }
+
+    pub async fn exec_all(&mut self, arr_value: EntryArc) -> String {
+        let mut results: Vec<String> = vec!();
+        let ops = std::mem::take(&mut self.op_queue);
+        for op in ops {
+            let res = exec_op(op, arr_value.clone()).await;
+            results.push(res);
+        };
+        make_array_message(results)
     }
 }

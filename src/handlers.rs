@@ -12,12 +12,13 @@ use crate::MAX_ID_SENTINEL;
 use crate::entry::Entry;
 use crate::entry::EntryType;
 use crate::log::info;
-use crate::parser::StreamKeyIdPair;
+use crate::parser::{Op, StreamKeyIdPair};
 use crate::stream::{
     RespItem, Stream, StreamEntry, StreamId, entry_to_resp_arr, serialize_resp_item,
 };
+use crate::tx::TxState;
 
-type EntryArc = Arc<RwLock<HashMap<String, Entry>>>;
+pub type EntryArc = Arc<RwLock<HashMap<String, Entry>>>;
 
 pub async fn handle_ping() -> String {
     make_pong_message()
@@ -418,11 +419,11 @@ pub async fn handle_multi() -> String {
     make_ok_message()
 }
 
-pub async fn handle_exec(did_multi: bool) -> String {
-    if did_multi {
-        make_empty_range_message()
-    } else {
+pub async fn handle_exec(tx: &mut TxState, arr_value: EntryArc) -> String {
+    if !tx.is_alive() {
         make_error_message("EXEC without MULTI")
+    } else {
+        tx.exec_all(arr_value).await
     }
 }
 
@@ -489,4 +490,101 @@ fn make_wrongtype_message() -> String {
 pub fn make_array_message(arr: Vec<String>) -> String {
     let mapped = arr.iter().map(|elem| make_bulk_string(elem)).join("");
     format!("*{}\r\n{}", arr.len(), mapped)
+}
+
+
+pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx: &mut TxState ) -> String {
+    match op {
+        Op::Multi => {
+            info("MULTI");
+            tx.begin();
+            handle_multi().await
+        }
+        Op::Exec => {
+            info("EXEC");
+            let res = handle_exec(tx, data_cl).await;
+            tx.end();
+            res
+        }
+        other => {
+            if tx.is_alive() {
+                tx.enqueue(other);
+                String::from("+QUEUED\r\n")
+            } else {
+                exec_op(other, data_cl).await
+            } 
+        }
+        
+    }
+}
+
+pub async fn exec_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>) -> String {
+    match op {
+        Op::Ping => {
+            info("PING");
+            handle_ping().await
+        }
+        Op::Echo(val) => {
+            info(&format!("ECHO {}", val));
+            handle_echo(&val).await
+        }
+        Op::Set(k, v, ttl_ms) => {
+            info(&format!("SET {} {:?}", k, v));
+            handle_set(k, v, ttl_ms, data_cl.clone()).await
+        }
+        Op::Get(k) => {
+            info(&format!("GET {}", k));
+            handle_get(k, data_cl.clone()).await
+        }
+        Op::RPush(k, vs) => {
+            info(&format!("RPUSH {}", k));
+            handle_push(k, vs, data_cl.clone(), ArrOpType::Right).await
+        }
+        Op::LPush(k, vs) => {
+            info(&format!("LPUSH {}", k));
+            handle_push(k, vs, data_cl.clone(), ArrOpType::Left).await
+        }
+        Op::LRange(key, start, stop) => {
+            info(&format!("LRANGE {} {} {}", key, start, stop));
+            handle_lrange(key, start, stop, data_cl.clone()).await
+        }
+        Op::Llen(k) => {
+            info(&format!("LLEN {}", k));
+            handle_llen(k, data_cl.clone()).await
+        }
+        Op::Lpop(k, n) => {
+            info(&format!("LPOP {}", k));
+            handle_lpop(k, n, data_cl.clone()).await
+        }
+        Op::Blpop(k, timeout) => {
+            info(&format!("BLPOP {} {}", k, timeout));
+            handle_blpop(k, timeout, data_cl.clone()).await
+        }
+        Op::Type(k) => {
+            info(&format!("TYPE {}", k));
+            handle_type(k, data_cl.clone()).await
+        }
+        Op::XAdd(k, se) => {
+            info(&format!("XADD {} {:?}", k, se));
+            handle_xadd(k, se, data_cl.clone()).await
+        }
+        Op::Xrange(k, start, stop) => {
+            info(&format!(
+                "XRANGE {} {} {}",
+                k,
+                start.to_string(),
+                stop.to_string()
+            ));
+            handle_xrange(k, start, stop, data_cl.clone()).await
+        }
+        Op::Xread(kip, block_milis) => {
+            info(&format!("XREAD {:?}", kip));
+            handle_xread(kip, block_milis, data_cl.clone()).await
+        }
+        Op::Incr(key) => {
+            info(&format!("INCR {}", key));
+            handle_incr(key, &data_cl).await
+        }
+        _ => handle_ping().await
+    }
 }
