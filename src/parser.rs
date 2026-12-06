@@ -3,7 +3,6 @@ use std::{collections::HashMap, slice::Iter};
 use crate::entry::EntryType;
 use crate::errors::{ParsingError, ParsingErrorKind};
 use crate::log::info;
-use crate::parser::Op::{Incr, Multi, Xread};
 use crate::stream::{StreamEntry, StreamId};
 
 use crate::{AUTO_SENTINEL, MAX_ID_SENTINEL};
@@ -26,6 +25,7 @@ pub enum Op {
     Xread(Vec<StreamKeyIdPair>, Option<u64>),
     Incr(String),
     Multi,
+    Exec,
 }
 
 #[derive(Debug)]
@@ -370,17 +370,17 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
 
             if is_blocking_call {
                 match args[2].clone().trim().parse::<u64>() {
-                    Ok(milis) => return Ok(Xread(res, Some(milis))),
+                    Ok(milis) => return Ok(Op::Xread(res, Some(milis))),
                     Err(err) => {
                         return Err(ParsingError::new(
                             ParsingErrorKind::ArgumentError,
-                            format!("failed to convert argument to i32: {:?}", err),
+                            format!("failed to convert argument to u64: {:?}", err),
                         ));
                     }
                 }
             }
 
-            Ok(Xread(res, None))
+            Ok(Op::Xread(res, None))
         }
         "incr" => {
             if args.len() < 2 {
@@ -391,7 +391,7 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             }
 
             let key = args[1].clone();
-            Ok(Incr(key))
+            Ok(Op::Incr(key))
         }
         "multi" => {
             if args.len() != 1 {
@@ -401,7 +401,17 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
                 ))
             };
 
-            Ok(Multi)
+            Ok(Op::Multi)
+        }
+        "exec" => {
+            if args.len() != 1 {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                     String::from("EXEC command should not have arguments")
+                ))
+            };
+
+            Ok(Op::Exec)
         }
         _ => {
             return Err(ParsingError::new(

@@ -418,6 +418,10 @@ pub async fn handle_multi() -> String {
     make_ok_message()
 }
 
+pub async fn handle_exec() -> String {
+    make_error_message("EXEC without MULTI")
+}
+
 pub async fn handle_err() -> String {
     make_empty_message()
 }
