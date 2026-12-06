@@ -3,7 +3,7 @@ use std::{collections::HashMap, slice::Iter};
 use crate::entry::EntryType;
 use crate::errors::{ParsingError, ParsingErrorKind};
 use crate::log::info;
-use crate::parser::Op::{Incr, Xread};
+use crate::parser::Op::{Incr, Multi, Xread};
 use crate::stream::{StreamEntry, StreamId};
 
 use crate::{AUTO_SENTINEL, MAX_ID_SENTINEL};
@@ -25,6 +25,7 @@ pub enum Op {
     Xrange(String, StreamId, StreamId),
     Xread(Vec<StreamKeyIdPair>, Option<u64>),
     Incr(String),
+    Multi,
 }
 
 #[derive(Debug)]
@@ -391,6 +392,16 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
 
             let key = args[1].clone();
             Ok(Incr(key))
+        }
+        "multi" => {
+            if args.len() != 1 {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                     String::from("MULTI command should not have arguments")
+                ))
+            };
+
+            Ok(Multi)
         }
         _ => {
             return Err(ParsingError::new(

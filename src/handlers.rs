@@ -414,6 +414,10 @@ pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
     }
 }
 
+pub async fn handle_multi() -> String {
+    make_ok_message()
+}
+
 pub async fn handle_err() -> String {
     make_empty_message()
 }
