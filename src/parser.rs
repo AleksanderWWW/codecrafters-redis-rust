@@ -26,6 +26,7 @@ pub enum Op {
     Incr(String),
     Multi,
     Exec,
+    Discard,
 }
 
 #[derive(Debug)]
@@ -412,6 +413,16 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             };
 
             Ok(Op::Exec)
+        }
+        "discard" => {
+            if args.len() != 1 {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                     String::from("DISCARD command should not have arguments")
+                ))
+            };
+
+            Ok(Op::Discard)
         }
         _ => {
             return Err(ParsingError::new(

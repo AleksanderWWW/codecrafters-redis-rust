@@ -506,6 +506,14 @@ pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx:
             tx.end();
             res
         }
+        Op::Discard => {
+            info("DISCARD");
+            if !tx.is_alive() {
+                return make_error_message("DISCARD without MULTI")
+            }
+            tx.discard();
+            String::from("+OK\r\n")
+        }
         other => {
             if tx.is_alive() {
                 tx.enqueue(other);

@@ -22,6 +22,11 @@ impl TxState {
         self.alive = false
     }
 
+    pub fn discard(&mut self) -> () {
+        self.end();
+        self.op_queue.clear();
+    }
+
     pub fn enqueue(&mut self, op: Op) -> () {
         self.op_queue.push(op);
     }
