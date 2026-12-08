@@ -27,6 +27,7 @@ pub enum Op {
     Multi,
     Exec,
     Discard,
+    Watch(String)
 }
 
 #[derive(Debug)]
@@ -423,6 +424,16 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             };
 
             Ok(Op::Discard)
+        }
+        "watch" => {
+            if args.len() != 2 {
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError, 
+                    format!("WATCH requires exactly one argument, but {} were given", args.len() - 1))
+                )
+            }
+            let key = args[1].clone();
+            Ok(Op::Watch(key))
         }
         _ => {
             return Err(ParsingError::new(

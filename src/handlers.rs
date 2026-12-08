@@ -427,6 +427,10 @@ pub async fn handle_exec(tx: &mut TxState, arr_value: EntryArc) -> String {
     }
 }
 
+pub async fn handle_watch(_: String) -> String {
+    make_ok_message()
+}
+
 pub async fn handle_err() -> String {
     make_empty_message()
 }
@@ -592,6 +596,10 @@ pub async fn exec_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>) -> St
         Op::Incr(key) => {
             info(&format!("INCR {}", key));
             handle_incr(key, &data_cl).await
+        }
+        Op::Watch(key) => {
+            info(&format!("WATCH {}", key));
+            handle_watch(key).await
         }
         _ => handle_ping().await
     }
