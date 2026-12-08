@@ -427,7 +427,10 @@ pub async fn handle_exec(tx: &mut TxState, arr_value: EntryArc) -> String {
     }
 }
 
-pub async fn handle_watch(_: String) -> String {
+pub async fn handle_watch(_: String, tx: &mut TxState) -> String {
+    if tx.is_alive() {
+        return make_error_message("WATCH inside MULTI is not allowed")
+    }
     make_ok_message()
 }
 
@@ -518,6 +521,10 @@ pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx:
             tx.discard();
             String::from("+OK\r\n")
         }
+         Op::Watch(key) => {
+            info(&format!("WATCH {}", key));
+            handle_watch(key, tx).await
+        }
         other => {
             if tx.is_alive() {
                 tx.enqueue(other);
@@ -596,10 +603,6 @@ pub async fn exec_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>) -> St
         Op::Incr(key) => {
             info(&format!("INCR {}", key));
             handle_incr(key, &data_cl).await
-        }
-        Op::Watch(key) => {
-            info(&format!("WATCH {}", key));
-            handle_watch(key).await
         }
         _ => handle_ping().await
     }
