@@ -27,7 +27,8 @@ pub enum Op {
     Multi,
     Exec,
     Discard,
-    Watch(Vec<String>)
+    Watch(Vec<String>),
+    Unwatch,
 }
 
 #[derive(Debug)]
@@ -441,6 +442,17 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
                 keys.push(key.clone());
             }
             Ok(Op::Watch(keys))
+        }
+        "unwatch" => {
+            if args.len() != 1 {
+               return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError, 
+                    format!("UNWATCH accepts no arguments")
+               )
+                ) 
+            }
+
+            Ok(Op::Unwatch)
         }
         _ => {
             return Err(ParsingError::new(

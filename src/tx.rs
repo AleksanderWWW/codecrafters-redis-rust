@@ -33,7 +33,7 @@ impl TxState {
     pub fn discard(&mut self) -> () {
         self.end();
         self.op_queue.clear();
-        self.watched_keys.clear();
+        self.unwatch();
     }
 
     pub fn enqueue(&mut self, op: Op) -> () {
@@ -42,6 +42,10 @@ impl TxState {
 
     pub fn watch(&mut self, key: WatchedKey) {
         self.watched_keys.push(key);
+    }
+
+    pub fn unwatch(&mut self) {
+        self.watched_keys.clear();
     }
 
     pub fn get_watched_keys(&self) -> Iter<'_, WatchedKey> {

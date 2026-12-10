@@ -559,9 +559,14 @@ pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx:
             tx.discard();
             String::from("+OK\r\n")
         }
-         Op::Watch(keys) => {
+        Op::Watch(keys) => {
             info(&format!("WATCH {:?}", keys));
             handle_watch(keys, tx, data_cl).await
+        }
+        Op::Unwatch => {
+            info("UNWATCH");
+            tx.unwatch();
+            make_ok_message()
         }
         other => {
             if tx.is_alive() {
