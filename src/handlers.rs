@@ -438,24 +438,27 @@ pub async fn handle_exec(tx: &mut TxState, arr_value: EntryArc) -> String {
     tx.exec_all(arr_value).await
 }
 
-pub async fn handle_watch(key: String, tx: &mut TxState, arr_value: EntryArc) -> String {
+pub async fn handle_watch(keys: Vec<String>, tx: &mut TxState, arr_value: EntryArc) -> String {
     if tx.is_alive() {
         return make_error_message("WATCH inside MULTI is not allowed")
     }
 
-    let watched_key = if let Some(last_modtime) = get_last_modtime(&key, &arr_value).await {
-        WatchedKey {
-            key: key,
-            last_mod: last_modtime
-        }
-    } else {
-        WatchedKey {
-            key,
-            last_mod: NON_EXISTENT_BEFORE_WATCH_SENTINER,
-        }
-    };
+    for key in keys {
+        let watched_key = if let Some(last_modtime) = get_last_modtime(&key, &arr_value).await {
+            WatchedKey {
+                key: key,
+                last_mod: last_modtime
+            }
+        } else {
+            WatchedKey {
+                key,
+                last_mod: NON_EXISTENT_BEFORE_WATCH_SENTINER,
+            }
+        };
 
-    tx.watch(watched_key);
+        tx.watch(watched_key);
+    }
+
     make_ok_message()
 }
 
@@ -556,9 +559,9 @@ pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx:
             tx.discard();
             String::from("+OK\r\n")
         }
-         Op::Watch(key) => {
-            info(&format!("WATCH {}", key));
-            handle_watch(key, tx, data_cl).await
+         Op::Watch(keys) => {
+            info(&format!("WATCH {:?}", keys));
+            handle_watch(keys, tx, data_cl).await
         }
         other => {
             if tx.is_alive() {

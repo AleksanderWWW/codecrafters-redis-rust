@@ -27,7 +27,7 @@ pub enum Op {
     Multi,
     Exec,
     Discard,
-    Watch(String)
+    Watch(Vec<String>)
 }
 
 #[derive(Debug)]
@@ -426,14 +426,21 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             Ok(Op::Discard)
         }
         "watch" => {
-            if args.len() != 2 {
+            if args.len() < 2 {
                 return Err(ParsingError::new(
                     ParsingErrorKind::ArgumentError, 
-                    format!("WATCH requires exactly one argument, but {} were given", args.len() - 1))
+                    format!("WATCH requires at least one argument, but {} were given", args.len() - 1))
                 )
             }
-            let key = args[1].clone();
-            Ok(Op::Watch(key))
+            let mut keys: Vec<String> = vec![];
+            for (idx, key) in args.iter().enumerate() {
+                if idx == 0 {
+                    continue;
+                }
+
+                keys.push(key.clone());
+            }
+            Ok(Op::Watch(keys))
         }
         _ => {
             return Err(ParsingError::new(
