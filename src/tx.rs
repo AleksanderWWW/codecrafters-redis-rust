@@ -1,13 +1,21 @@
+use std::slice::Iter;
+
 use crate::{handlers::{EntryArc, exec_op, make_simple_array_message}, parser::Op};
+
+pub struct WatchedKey {
+    pub key: String,
+    pub last_mod: u128
+}
 
 pub struct TxState {
     alive: bool,
-    op_queue: Vec<Op>
+    op_queue: Vec<Op>,
+    watched_keys: Vec<WatchedKey>
 }
 
 impl TxState {
     pub fn new() -> TxState {
-        TxState { alive: false, op_queue: vec![] }
+        TxState { alive: false, op_queue: vec![], watched_keys: vec![] }
     }
 
     pub fn is_alive(&self) -> bool {
@@ -25,10 +33,19 @@ impl TxState {
     pub fn discard(&mut self) -> () {
         self.end();
         self.op_queue.clear();
+        self.watched_keys.clear();
     }
 
     pub fn enqueue(&mut self, op: Op) -> () {
         self.op_queue.push(op);
+    }
+
+    pub fn watch(&mut self, key: WatchedKey) {
+        self.watched_keys.push(key);
+    }
+
+    pub fn get_watched_keys(&self) -> Iter<'_, WatchedKey> {
+        self.watched_keys.iter()
     }
 
     pub async fn exec_all(&mut self, arr_value: EntryArc) -> String {

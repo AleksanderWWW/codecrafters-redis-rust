@@ -8,7 +8,7 @@ use itertools::Itertools;
 
 use tokio::sync::RwLock;
 
-use crate::MAX_ID_SENTINEL;
+use crate::{MAX_ID_SENTINEL, NON_EXISTENT_BEFORE_WATCH_SENTINER};
 use crate::entry::Entry;
 use crate::entry::EntryType;
 use crate::log::info;
@@ -16,7 +16,7 @@ use crate::parser::{Op, StreamKeyIdPair};
 use crate::stream::{
     RespItem, Stream, StreamEntry, StreamId, entry_to_resp_arr, serialize_resp_item,
 };
-use crate::tx::TxState;
+use crate::tx::{TxState, WatchedKey};
 
 pub type EntryArc = Arc<RwLock<HashMap<String, Entry>>>;
 
@@ -46,10 +46,13 @@ pub async fn handle_get(k: String, value: EntryArc) -> String {
         let guard = value.read().await;
         match guard.get(&k) {
             None => None,
-            Some(e) => Some(Entry {
-                val: e.val.clone(),
-                expires_at: e.expires_at,
-            }),
+            Some(e) => {
+                if let Some(ttl) = e.expires_at {
+                    Some(Entry::with_ttl(e.val.clone(), ttl))
+                } else {
+                    Some(Entry::new(e.val.clone()))
+               }
+            }
         }
     };
 
@@ -88,10 +91,7 @@ pub async fn handle_push(
 ) -> String {
     let mut db = arr_value.write().await;
 
-    let arr = db.entry(k).or_insert_with(|| Entry {
-        val: EntryType::List(VecDeque::default()),
-        expires_at: None,
-    });
+    let arr = db.entry(k).or_insert_with(|| Entry::new(EntryType::List(VecDeque::default())));
 
     if arr.is_expired() {
         arr.val = EntryType::List(VecDeque::new());
@@ -399,7 +399,7 @@ pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
     let entry = match db.get_mut(&key) {
         Some(e) => e,
         None => {
-            let new_entry = Entry { val: EntryType::Int(0), expires_at: None };
+            let new_entry = Entry::new(EntryType::Int(0));
             db.insert(key.clone(), new_entry);
             db.get_mut(&key).expect("entry was just inserted, so this should never run")
         }
@@ -421,17 +421,62 @@ pub async fn handle_multi() -> String {
 
 pub async fn handle_exec(tx: &mut TxState, arr_value: EntryArc) -> String {
     if !tx.is_alive() {
-        make_error_message("EXEC without MULTI")
-    } else {
-        tx.exec_all(arr_value).await
+        return make_error_message("EXEC without MULTI")
     }
+
+    for key in tx.get_watched_keys() {
+        let Some(current_last_modtime) = get_last_modtime(
+            &key.key, &arr_value
+        ).await else {
+            if key.last_mod == NON_EXISTENT_BEFORE_WATCH_SENTINER {
+                // key didn't exist before transaction and still doesn't - that's fine
+                continue;
+            }
+            // key was deleted in the middle of transaction - counts as modification!
+            tx.discard();
+            return make_null_array_message()
+        };
+
+        if current_last_modtime != key.last_mod {
+            // key was modified in the middle of transaction
+            tx.discard();
+            return make_null_array_message()
+        }
+    }
+
+    // no key was modified - proceed with executing operations
+    tx.exec_all(arr_value).await
 }
 
-pub async fn handle_watch(_: String, tx: &mut TxState) -> String {
+pub async fn handle_watch(key: String, tx: &mut TxState, arr_value: EntryArc) -> String {
     if tx.is_alive() {
         return make_error_message("WATCH inside MULTI is not allowed")
     }
+
+    let watched_key = if let Some(last_modtime) = get_last_modtime(&key, &arr_value).await {
+        WatchedKey {
+            key: key,
+            last_mod: last_modtime
+        }
+    } else {
+        WatchedKey {
+            key,
+            last_mod: NON_EXISTENT_BEFORE_WATCH_SENTINER,
+        }
+    };
+
+    tx.watch(watched_key);
     make_ok_message()
+}
+
+async fn get_last_modtime(key: &str, arr_value: &EntryArc) -> Option<u128> {
+    let db = arr_value.read().await;
+
+    let Some(entry) = db.get(key) else {
+        return None
+    };
+
+    Some(entry.last_modified) 
 }
 
 pub async fn handle_err() -> String {
@@ -523,7 +568,7 @@ pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx:
         }
          Op::Watch(key) => {
             info(&format!("WATCH {}", key));
-            handle_watch(key, tx).await
+            handle_watch(key, tx, data_cl).await
         }
         other => {
             if tx.is_alive() {
