@@ -42,39 +42,29 @@ pub async fn handle_set(k: String, v: EntryType, ttl_ms: Option<u128>, value: En
 }
 
 pub async fn handle_get(k: String, value: EntryArc) -> String {
-    let val: Option<Entry> = {
+    let entry = {
         let guard = value.read().await;
-        match guard.get(&k) {
-            None => None,
-            Some(e) => {
-                if let Some(ttl) = e.expires_at {
-                    Some(Entry::with_ttl(e.val.clone(), ttl))
-                } else {
-                    Some(Entry::new(e.val.clone()))
-               }
-            }
-        }
+
+        let Some(entry) = guard.get(&k) else {
+            return make_empty_message()
+        };
+
+        entry.clone()
     };
 
-    match val {
-        None => make_empty_message(),
-        Some(v) => {
-            if v.is_expired() {
-                {
-                    info("value present, but expired - removing");
-                    let mut guard = value.write().await;
-                    guard.remove(&k);
-                }
-                make_empty_message()
-            } else {
-                let src = match v.val {
-                    EntryType::Str(val) => make_bulk_string(&val),
-                    EntryType::Int(val) => make_bulk_string(&format!("{}", val)),
-                    _ => make_empty_message(),
-                };
-                src
-            }
+    if entry.is_expired() {
+        {
+            info("value present, but expired - removing");
+            let mut guard = value.write().await;
+            guard.remove(&k);
         }
+        return make_empty_message()
+    } else {
+        match entry.val {
+            EntryType::Str(ref val) => return make_bulk_string(&val),
+            EntryType::Int(val) => return make_bulk_string(&format!("{}", val)),
+            _ => return make_empty_message(),
+        };
     }
 }
 
