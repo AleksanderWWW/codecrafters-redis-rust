@@ -17,14 +17,25 @@ use codecrafters_redis::log::{error, info};
 type Data = HashMap<String, Entry>;
 
 const HOST: &str = "127.0.0.1";
-const PORT: &str = "6379";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let addr = format!("{}:{}", HOST, PORT);
+    let mut port = String::from("6379");
+
+    let mut args = std::env::args();
+    loop {
+        let Some(arg) = args.next() else {
+            break
+        };
+        if arg == "--port" {
+            port = args.next().expect("too few arguments");
+        }
+    }
+
+    let addr = format!("{}:{}", HOST, port);
     let listener = TcpListener::bind(addr).await?;
 
-    info(&format!("listening on port {}", PORT));
+    info(&format!("listening on port {}", port));
 
     let data = Arc::new(RwLock::new(Data::new()));
 
