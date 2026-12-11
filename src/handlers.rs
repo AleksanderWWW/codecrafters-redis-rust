@@ -8,6 +8,7 @@ use itertools::Itertools;
 
 use tokio::sync::RwLock;
 
+use crate::app_info::AppInfo;
 use crate::{MAX_ID_SENTINEL, NON_EXISTENT_BEFORE_WATCH_SENTINER};
 use crate::entry::Entry;
 use crate::entry::EntryType;
@@ -538,7 +539,12 @@ pub fn make_array_message(arr: Vec<String>) -> String {
 }
 
 
-pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx: &mut TxState ) -> String {
+pub async fn handle_op(
+    op: Op, 
+    data_cl: Arc<RwLock<HashMap<String, Entry>>>, 
+    tx: &mut TxState,
+    app_info: &AppInfo,
+) -> String {
     match op {
         Op::Multi => {
             info("MULTI");
@@ -573,7 +579,8 @@ pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx:
                 return make_bulk_string("not implemented yet")
             };
             if arr == String::from("replication") {
-                 return make_bulk_string("role:master")
+                let role = if app_info.master { "master" } else { "slave" };
+                return make_bulk_string(&format!("role:{role}"))
             };
             
             make_bulk_string("not implemented yet")

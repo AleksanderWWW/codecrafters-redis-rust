@@ -12,21 +12,27 @@ use codecrafters_redis::entry::Entry;
 use codecrafters_redis::handlers::{
     handle_err, handle_op
 };
+use codecrafters_redis::app_info::AppInfo;
 use codecrafters_redis::log::{error, info};
 
 type Data = HashMap<String, Entry>;
 
 const HOST: &str = "127.0.0.1";
 
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut port = String::from("6379");
+    let mut master = true;
 
     let mut args = std::env::args();
     loop {
         let Some(arg) = args.next() else {
             break
         };
+        if arg == "--replicaof" {
+            master = false
+        }
         if arg == "--port" {
             port = args.next().expect("too few arguments");
         }
@@ -49,6 +55,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let mut tx = TxState::new();
 
+            let app_info = AppInfo {
+                master
+            };
+
             loop {
                 let bytes_read = match stream.read(&mut buf).await {
                     Ok(0) => {
@@ -62,7 +72,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
 
                 let response = match parse(&buf[..bytes_read]) {
-                    Ok(op) => handle_op(op, data_cl.clone(), &mut tx).await,
+                    Ok(op) => handle_op(op, data_cl.clone(), &mut tx, &app_info).await,
                     Err(err) => {
                         error(&err.msg());
                         handle_err().await
