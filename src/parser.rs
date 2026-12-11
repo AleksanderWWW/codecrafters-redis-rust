@@ -29,6 +29,7 @@ pub enum Op {
     Discard,
     Watch(Vec<String>),
     Unwatch,
+    Info(Option<String>),
 }
 
 #[derive(Debug)]
@@ -453,6 +454,13 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             }
 
             Ok(Op::Unwatch)
+        }
+        "info" => {
+            if args.len() > 1 {
+                Ok(Op::Info(Some(args[1].clone())))
+            } else {
+                Ok(Op::Info(None))
+            }
         }
         _ => {
             return Err(ParsingError::new(

@@ -568,6 +568,16 @@ pub async fn handle_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>, tx:
             tx.unwatch();
             make_ok_message()
         }
+        Op::Info(area) => {
+            let Some(arr) = area else {
+                return make_bulk_string("not implemented yet")
+            };
+            if arr == String::from("replication") {
+                 return make_bulk_string("role:master")
+            };
+            
+            make_bulk_string("not implemented yet")
+        }
         other => {
             if tx.is_alive() {
                 tx.enqueue(other);
