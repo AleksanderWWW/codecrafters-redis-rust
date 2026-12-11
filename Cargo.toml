@@ -11,3 +11,4 @@ chrono = "0.4.45"
 itertools = "0.15.0"
 thiserror = "1.0.32"                                # error handling
 tokio = { version = "1.23.0", features = ["full"] } # async networking
+uuid = { version = "1.29.3", features = ["v4"] }

@@ -14,6 +14,7 @@ use codecrafters_redis::handlers::{
 };
 use codecrafters_redis::app_info::AppInfo;
 use codecrafters_redis::log::{error, info};
+use uuid::Uuid;
 
 type Data = HashMap<String, Entry>;
 
@@ -24,6 +25,8 @@ const HOST: &str = "127.0.0.1";
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut port = String::from("6379");
     let mut master = true;
+
+    let id = Uuid::new_v4();
 
     let mut args = std::env::args();
     loop {
@@ -56,7 +59,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut tx = TxState::new();
 
             let app_info = AppInfo {
-                master
+                master,
+                master_replid: id
             };
 
             loop {

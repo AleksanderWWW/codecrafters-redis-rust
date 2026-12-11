@@ -580,7 +580,12 @@ pub async fn handle_op(
             };
             if arr == String::from("replication") {
                 let role = if app_info.master { "master" } else { "slave" };
-                return make_bulk_string(&format!("role:{role}"))
+                return make_bulk_string(
+                    &format!(
+                        "role:{}\nmaster_replid:{}\nmaster_repl_offset:0", 
+                        role, 
+                        app_info.master_replid)
+                    )
             };
             
             make_bulk_string("not implemented yet")
