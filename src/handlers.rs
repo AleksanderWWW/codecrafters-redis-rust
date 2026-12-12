@@ -600,7 +600,7 @@ pub async fn handle_op(
             make_bulk_string("not implemented yet")
         }
         Op::Replconf => make_ok_message(),
-        Op::Psync => format!("+FULLRESYNC {} 0\r\n", app_info.master_replid),
+        Op::Psync => format!("+FULLRESYNC {} 0\r\n", "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb"),
         other => {
             if tx.is_alive() {
                 tx.enqueue(other);
