@@ -30,6 +30,8 @@ pub enum Op {
     Watch(Vec<String>),
     Unwatch,
     Info(Option<String>),
+    Replconf,
+    Psync,
 }
 
 #[derive(Debug)]
@@ -464,6 +466,8 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
                 Ok(Op::Info(None))
             }
         }
+        "replconf" => Ok(Op::Replconf),
+        "psync" => Ok(Op::Psync),
         _ => {
             return Err(ParsingError::new(
                 ParsingErrorKind::MalformedMessageError,
