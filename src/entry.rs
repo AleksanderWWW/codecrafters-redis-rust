@@ -7,9 +7,9 @@ use crate::stream::Stream;
 
 fn now_milis() -> u128 {
     SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("Time went backwards")
-            .as_millis()
+        .duration_since(UNIX_EPOCH)
+        .expect("Time went backwards")
+        .as_millis()
 }
 
 #[derive(Debug, Clone)]
@@ -32,7 +32,7 @@ impl Entry {
         Self {
             val,
             expires_at: None,
-            last_modified: now_milis()
+            last_modified: now_milis(),
         }
     }
 
@@ -41,7 +41,7 @@ impl Entry {
         Self {
             val,
             expires_at: Some(now_ms + ttl_ms),
-            last_modified: now_ms
+            last_modified: now_ms,
         }
     }
 

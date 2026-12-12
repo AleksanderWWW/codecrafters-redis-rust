@@ -1,25 +1,32 @@
 use std::slice::Iter;
 
-use crate::{handlers::{EntryArc, exec_op, make_simple_array_message}, parser::Op};
+use crate::{
+    handlers::{EntryArc, exec_op, make_simple_array_message},
+    parser::Op,
+};
 
 pub struct WatchedKey {
     pub key: String,
-    pub last_mod: u128
+    pub last_mod: u128,
 }
 
 pub struct TxState {
     alive: bool,
     op_queue: Vec<Op>,
-    watched_keys: Vec<WatchedKey>
+    watched_keys: Vec<WatchedKey>,
 }
 
 impl TxState {
     pub fn new() -> TxState {
-        TxState { alive: false, op_queue: vec![], watched_keys: vec![] }
+        TxState {
+            alive: false,
+            op_queue: vec![],
+            watched_keys: vec![],
+        }
     }
 
     pub fn is_alive(&self) -> bool {
-        return self.alive
+        return self.alive;
     }
 
     pub fn begin(&mut self) -> () {
@@ -52,13 +59,13 @@ impl TxState {
         self.watched_keys.iter()
     }
 
-    pub async fn exec_all(&mut self, arr_value: EntryArc) -> String {
-        let mut results: Vec<String> = vec!();
+    pub async fn exec_all(&mut self, arr_value: &EntryArc) -> String {
+        let mut results: Vec<String> = vec![];
         let ops = std::mem::take(&mut self.op_queue);
         for op in ops {
-            let res = exec_op(op, arr_value.clone()).await;
+            let res = exec_op(op, arr_value).await;
             results.push(res);
-        };
+        }
         make_simple_array_message(results)
     }
 }

@@ -125,7 +125,7 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
 
                 let entry = match val.trim().parse::<i64>() {
                     Ok(new_val) => EntryType::Int(new_val),
-                    Err(_) => EntryType::Str(val)
+                    Err(_) => EntryType::Str(val),
                 };
 
                 Ok(Op::Set(key, entry, ttl))
@@ -401,8 +401,8 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             if args.len() != 1 {
                 return Err(ParsingError::new(
                     ParsingErrorKind::ArgumentError,
-                     String::from("MULTI command should not have arguments")
-                ))
+                    String::from("MULTI command should not have arguments"),
+                ));
             };
 
             Ok(Op::Multi)
@@ -411,8 +411,8 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             if args.len() != 1 {
                 return Err(ParsingError::new(
                     ParsingErrorKind::ArgumentError,
-                     String::from("EXEC command should not have arguments")
-                ))
+                    String::from("EXEC command should not have arguments"),
+                ));
             };
 
             Ok(Op::Exec)
@@ -421,8 +421,8 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
             if args.len() != 1 {
                 return Err(ParsingError::new(
                     ParsingErrorKind::ArgumentError,
-                     String::from("DISCARD command should not have arguments")
-                ))
+                    String::from("DISCARD command should not have arguments"),
+                ));
             };
 
             Ok(Op::Discard)
@@ -430,9 +430,12 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
         "watch" => {
             if args.len() < 2 {
                 return Err(ParsingError::new(
-                    ParsingErrorKind::ArgumentError, 
-                    format!("WATCH requires at least one argument, but {} were given", args.len() - 1))
-                )
+                    ParsingErrorKind::ArgumentError,
+                    format!(
+                        "WATCH requires at least one argument, but {} were given",
+                        args.len() - 1
+                    ),
+                ));
             }
             let mut keys: Vec<String> = vec![];
             for (idx, key) in args.iter().enumerate() {
@@ -446,11 +449,10 @@ pub fn parse(req: &[u8]) -> Result<Op, ParsingError> {
         }
         "unwatch" => {
             if args.len() != 1 {
-               return Err(ParsingError::new(
-                    ParsingErrorKind::ArgumentError, 
-                    format!("UNWATCH accepts no arguments")
-               )
-                ) 
+                return Err(ParsingError::new(
+                    ParsingErrorKind::ArgumentError,
+                    format!("UNWATCH accepts no arguments"),
+                ));
             }
 
             Ok(Op::Unwatch)
@@ -480,7 +482,10 @@ fn parse_xrange_start(start_id: String) -> Result<StreamId, ParsingError> {
     }
 
     if start_id == "$" {
-        return Ok(StreamId { milisecond_time: MAX_ID_SENTINEL, serial_num: MAX_ID_SENTINEL })
+        return Ok(StreamId {
+            milisecond_time: MAX_ID_SENTINEL,
+            serial_num: MAX_ID_SENTINEL,
+        });
     }
 
     let parts: Vec<&str> = start_id.split("-").collect();

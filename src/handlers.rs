@@ -9,7 +9,6 @@ use itertools::Itertools;
 use tokio::sync::RwLock;
 
 use crate::app_info::AppInfo;
-use crate::{MAX_ID_SENTINEL, NON_EXISTENT_BEFORE_WATCH_SENTINER};
 use crate::entry::Entry;
 use crate::entry::EntryType;
 use crate::log::info;
@@ -18,6 +17,7 @@ use crate::stream::{
     RespItem, Stream, StreamEntry, StreamId, entry_to_resp_arr, serialize_resp_item,
 };
 use crate::tx::{TxState, WatchedKey};
+use crate::{MAX_ID_SENTINEL, NON_EXISTENT_BEFORE_WATCH_SENTINER};
 
 pub type EntryArc = Arc<RwLock<HashMap<String, Entry>>>;
 
@@ -47,7 +47,7 @@ pub async fn handle_get(k: String, value: EntryArc) -> String {
         let guard = value.read().await;
 
         let Some(entry) = guard.get(&k) else {
-            return make_empty_message()
+            return make_empty_message();
         };
 
         entry.clone()
@@ -59,7 +59,7 @@ pub async fn handle_get(k: String, value: EntryArc) -> String {
             let mut guard = value.write().await;
             guard.remove(&k);
         }
-        return make_empty_message()
+        return make_empty_message();
     } else {
         match entry.val {
             EntryType::Str(ref val) => return make_bulk_string(&val),
@@ -82,7 +82,9 @@ pub async fn handle_push(
 ) -> String {
     let mut db = arr_value.write().await;
 
-    let arr = db.entry(k).or_insert_with(|| Entry::new(EntryType::List(VecDeque::default())));
+    let arr = db
+        .entry(k)
+        .or_insert_with(|| Entry::new(EntryType::List(VecDeque::default())));
 
     if arr.is_expired() {
         arr.val = EntryType::List(VecDeque::new());
@@ -310,11 +312,16 @@ pub async fn handle_xread(
         let mut elapsed: u64 = 0;
         let mut res = do_handle_xread_single(&kips, &arr_value).await;
 
-        let effective_kips: Vec<StreamKeyIdPair> = if kips[0].id.milisecond_time == MAX_ID_SENTINEL {
-            let Some(latest_id) = get_latest_entry_id(kips[0].key.clone(), arr_value.clone()).await else {
-               return make_null_array_message(); 
+        let effective_kips: Vec<StreamKeyIdPair> = if kips[0].id.milisecond_time == MAX_ID_SENTINEL
+        {
+            let Some(latest_id) = get_latest_entry_id(kips[0].key.clone(), arr_value.clone()).await
+            else {
+                return make_null_array_message();
             };
-            vec![StreamKeyIdPair{ key: kips[0].key.clone(), id: latest_id }]
+            vec![StreamKeyIdPair {
+                key: kips[0].key.clone(),
+                id: latest_id,
+            }]
         } else {
             kips
         };
@@ -337,11 +344,11 @@ async fn get_latest_entry_id(key: String, arr_value: EntryArc) -> Option<StreamI
     let db = arr_value.read().await;
 
     let Some(entry) = db.get(&key) else {
-            return None
+        return None;
     };
 
     let EntryType::Stream(s) = entry.val.clone() else {
-        return None
+        return None;
     };
 
     Some(s.latest_id)
@@ -383,7 +390,6 @@ async fn do_handle_xread_single(kips: &Vec<StreamKeyIdPair>, arr_value: &EntryAr
     serialize_resp_item(&RespItem::Array(res))
 }
 
-
 pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
     let mut db = arr_value.write().await;
 
@@ -392,7 +398,8 @@ pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
         None => {
             let new_entry = Entry::new(EntryType::Int(0));
             db.insert(key.clone(), new_entry);
-            db.get_mut(&key).expect("entry was just inserted, so this should never run")
+            db.get_mut(&key)
+                .expect("entry was just inserted, so this should never run")
         }
     };
 
@@ -402,7 +409,7 @@ pub async fn handle_incr(key: String, arr_value: &EntryArc) -> String {
             entry.val = EntryType::Int(new_val);
             format!(":{}\r\n", new_val)
         }
-        _ => String::from("-ERR value is not an integer or out of range\r\n")
+        _ => String::from("-ERR value is not an integer or out of range\r\n"),
     }
 }
 
@@ -410,28 +417,26 @@ pub async fn handle_multi() -> String {
     make_ok_message()
 }
 
-pub async fn handle_exec(tx: &mut TxState, arr_value: EntryArc) -> String {
+pub async fn handle_exec(tx: &mut TxState, arr_value: &EntryArc) -> String {
     if !tx.is_alive() {
-        return make_error_message("EXEC without MULTI")
+        return make_error_message("EXEC without MULTI");
     }
 
     for key in tx.get_watched_keys() {
-        let Some(current_last_modtime) = get_last_modtime(
-            &key.key, &arr_value
-        ).await else {
+        let Some(current_last_modtime) = get_last_modtime(&key.key, &arr_value).await else {
             if key.last_mod == NON_EXISTENT_BEFORE_WATCH_SENTINER {
                 // key didn't exist before transaction and still doesn't - that's fine
                 continue;
             }
             // key was deleted in the middle of transaction - counts as modification!
             tx.discard();
-            return make_null_array_message()
+            return make_null_array_message();
         };
 
         if current_last_modtime != key.last_mod {
             // key was modified in the middle of transaction
             tx.discard();
-            return make_null_array_message()
+            return make_null_array_message();
         }
     }
 
@@ -439,16 +444,16 @@ pub async fn handle_exec(tx: &mut TxState, arr_value: EntryArc) -> String {
     tx.exec_all(arr_value).await
 }
 
-pub async fn handle_watch(keys: Vec<String>, tx: &mut TxState, arr_value: EntryArc) -> String {
+pub async fn handle_watch(keys: Vec<String>, tx: &mut TxState, arr_value: &EntryArc) -> String {
     if tx.is_alive() {
-        return make_error_message("WATCH inside MULTI is not allowed")
+        return make_error_message("WATCH inside MULTI is not allowed");
     }
 
     for key in keys {
         let watched_key = if let Some(last_modtime) = get_last_modtime(&key, &arr_value).await {
             WatchedKey {
                 key: key,
-                last_mod: last_modtime
+                last_mod: last_modtime,
             }
         } else {
             WatchedKey {
@@ -467,10 +472,10 @@ async fn get_last_modtime(key: &str, arr_value: &EntryArc) -> Option<u128> {
     let db = arr_value.read().await;
 
     let Some(entry) = db.get(key) else {
-        return None
+        return None;
     };
 
-    Some(entry.last_modified) 
+    Some(entry.last_modified)
 }
 
 pub async fn handle_err() -> String {
@@ -481,7 +486,7 @@ fn make_error_message(val: &str) -> String {
     format!("-ERR {}\r\n", val)
 }
 
-fn make_pong_message() -> String {
+pub fn make_pong_message() -> String {
     String::from("+PONG\r\n")
 }
 
@@ -538,12 +543,11 @@ pub fn make_array_message(arr: Vec<String>) -> String {
     format!("*{}\r\n{}", arr.len(), mapped)
 }
 
-
 pub async fn handle_op(
-    op: Op, 
-    data_cl: Arc<RwLock<HashMap<String, Entry>>>, 
+    op: Op,
+    data_cl: &EntryArc,
     tx: &mut TxState,
-    app_info: &AppInfo,
+    app_info: &Arc<AppInfo>,
 ) -> String {
     match op {
         Op::Multi => {
@@ -560,7 +564,7 @@ pub async fn handle_op(
         Op::Discard => {
             info("DISCARD");
             if !tx.is_alive() {
-                return make_error_message("DISCARD without MULTI")
+                return make_error_message("DISCARD without MULTI");
             }
             tx.discard();
             String::from("+OK\r\n")
@@ -576,18 +580,23 @@ pub async fn handle_op(
         }
         Op::Info(area) => {
             let Some(arr) = area else {
-                return make_bulk_string("not implemented yet")
+                return make_bulk_string("not implemented yet");
             };
             if arr == String::from("replication") {
-                let role = if app_info.master { "master" } else { "slave" };
-                return make_bulk_string(
-                    &format!(
-                        "role:{}\nmaster_replid:{}\nmaster_repl_offset:0", 
-                        role, 
-                        app_info.master_replid)
-                    )
+                let msg = if app_info.master {
+                    make_bulk_string(&format!(
+                        "role:master\nmaster_replid:{}\nmaster_repl_offset:0\n",
+                        app_info.master_replid
+                    ))
+                } else {
+                    make_bulk_string(&format!(
+                        "role:slave\nmaster_host:{}\nmaster_port:{}\n",
+                        app_info.master_host, app_info.master_port,
+                    ))
+                };
+                return msg;
             };
-            
+
             make_bulk_string("not implemented yet")
         }
         other => {
@@ -596,13 +605,12 @@ pub async fn handle_op(
                 String::from("+QUEUED\r\n")
             } else {
                 exec_op(other, data_cl).await
-            } 
+            }
         }
-        
     }
 }
 
-pub async fn exec_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>) -> String {
+pub async fn exec_op(op: Op, data_cl: &EntryArc) -> String {
     match op {
         Op::Ping => {
             info("PING");
@@ -669,10 +677,9 @@ pub async fn exec_op(op: Op, data_cl: Arc<RwLock<HashMap<String, Entry>>>) -> St
             info(&format!("INCR {}", key));
             handle_incr(key, &data_cl).await
         }
-        _ => handle_ping().await
+        _ => handle_ping().await,
     }
 }
-
 
 pub fn make_simple_array_message(results: Vec<String>) -> String {
     let mut out = format!("*{}\r\n", results.len());
