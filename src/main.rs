@@ -50,23 +50,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    if !master {
-        ping_master(master_host.clone(), master_port.clone()).expect("failed to ping master")
-    }
-
-    let addr = format!("{}:{}", HOST, port);
-    let listener = TcpListener::bind(addr).await?;
-
-    info(&format!("listening on port {}", port));
-
-    let data = Arc::new(RwLock::new(Data::new()));
-
     let app_info_arc = Arc::new(AppInfo {
+        port,
         master,
         master_replid: id,
         master_host,
         master_port,
     });
+
+    if !master {
+        ping_master(&app_info_arc).expect("failed to ping master")
+    }
+
+    let addr = format!("{}:{}", HOST, app_info_arc.port);
+    let listener = TcpListener::bind(addr).await?;
+
+    info(&format!("listening on port {}", app_info_arc.port));
+
+    let data = Arc::new(RwLock::new(Data::new()));
 
     loop {
         let (mut stream, _) = listener.accept().await?;
