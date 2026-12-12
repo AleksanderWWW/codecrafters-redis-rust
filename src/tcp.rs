@@ -11,16 +11,18 @@ pub fn ping_master(app_info: &Arc<AppInfo>) -> std::io::Result<()> {
     let url = format!("{}:{}", app_info.master_host, app_info.master_port);
     info(&url);
     let mut stream = TcpStream::connect(url)?;
-    // let buf = &mut [0; 128];
+    let buf = &mut [0; 128];
 
     stream.write("*1\r\n$4\r\nPING\r\n".as_bytes())?;
-    // let bytes_read = stream.read(&mut [0; 128])?;
+    stream.read(buf)?;
 
     stream.write(&format!(
         "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n{}\r\n", app_info.port
     ).as_bytes())?;
+    stream.read(buf)?;
 
     stream.write("*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n".as_bytes())?;
+    stream.read(buf)?;
 
     Ok(())    
 } // the stream is closed here
