@@ -24,5 +24,8 @@ pub fn ping_master(app_info: &Arc<AppInfo>) -> std::io::Result<()> {
     stream.write("*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n".as_bytes())?;
     stream.read(buf)?;
 
+    stream.write("*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n".as_bytes())?;
+    stream.read(buf)?;
+
     Ok(())    
 } // the stream is closed here
