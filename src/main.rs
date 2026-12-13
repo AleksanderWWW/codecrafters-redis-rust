@@ -11,7 +11,7 @@ use tokio::net::TcpListener;
 
 use codecrafters_redis::app_info::AppInfo;
 use codecrafters_redis::entry::Entry;
-use codecrafters_redis::handlers::{handle_err, handle_op};
+use codecrafters_redis::handlers::{ResponseType, handle_err, handle_op};
 use codecrafters_redis::log::{error, info};
 use uuid::Uuid;
 
@@ -97,14 +97,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Ok(op) => handle_op(op, &data_cl, &mut tx, &app_info_cl).await,
                     Err(err) => {
                         error(&err.msg());
-                        handle_err().await
+                        ResponseType::Text(handle_err().await)
                     }
                 };
 
-                if let Err(_) = stream.write_all(response.as_bytes()).await {
+                let byte_resp = resp_to_bytes(&response);
+
+                if let Err(_) = stream.write_all(byte_resp).await {
                     break;
                 }
             }
         });
+    }
+}
+
+fn resp_to_bytes<'a>(response: &'a ResponseType) -> &'a [u8] {
+    match response {
+        ResponseType::Text(msg) => msg.as_bytes(),
+        ResponseType::Bytes(msg) => msg.as_slice(),
     }
 }

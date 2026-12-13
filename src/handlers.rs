@@ -21,6 +21,11 @@ use crate::{MAX_ID_SENTINEL, NON_EXISTENT_BEFORE_WATCH_SENTINER};
 
 pub type EntryArc = Arc<RwLock<HashMap<String, Entry>>>;
 
+pub enum ResponseType {
+    Text(String),
+    Bytes(Vec<u8>),
+}
+
 pub async fn handle_ping() -> String {
     make_pong_message()
 }
@@ -548,39 +553,39 @@ pub async fn handle_op(
     data_cl: &EntryArc,
     tx: &mut TxState,
     app_info: &Arc<AppInfo>,
-) -> String {
+) -> ResponseType {
     match op {
         Op::Multi => {
             info("MULTI");
             tx.begin();
-            handle_multi().await
+            ResponseType::Text(handle_multi().await)
         }
         Op::Exec => {
             info("EXEC");
             let res = handle_exec(tx, data_cl).await;
             tx.end();
-            res
+            ResponseType::Text(res)
         }
         Op::Discard => {
             info("DISCARD");
             if !tx.is_alive() {
-                return make_error_message("DISCARD without MULTI");
+                return ResponseType::Text(make_error_message("DISCARD without MULTI"));
             }
             tx.discard();
-            String::from("+OK\r\n")
+            ResponseType::Text(String::from("+OK\r\n"))
         }
         Op::Watch(keys) => {
             info(&format!("WATCH {:?}", keys));
-            handle_watch(keys, tx, data_cl).await
+            ResponseType::Text(handle_watch(keys, tx, data_cl).await)
         }
         Op::Unwatch => {
             info("UNWATCH");
             tx.unwatch();
-            make_ok_message()
+            ResponseType::Text(make_ok_message())
         }
         Op::Info(area) => {
             let Some(arr) = area else {
-                return make_bulk_string("not implemented yet");
+                return ResponseType::Text(make_bulk_string("not implemented yet"));
             };
             if arr == String::from("replication") {
                 let msg = if app_info.master {
@@ -594,19 +599,31 @@ pub async fn handle_op(
                         app_info.master_host, app_info.master_port,
                     ))
                 };
-                return msg;
+                return ResponseType::Text(msg);
             };
 
-            make_bulk_string("not implemented yet")
+            ResponseType::Text(make_bulk_string("not implemented yet"))
         }
-        Op::Replconf => make_ok_message(),
-        Op::Psync => format!("+FULLRESYNC {} 0\r\n", "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb"),
+        Op::Replconf => ResponseType::Text(make_ok_message()),
+        Op::Psync => {
+            let rdb = empty_rdb();
+            let header = format!(
+                "+FULLRESYNC {} 0\r\n${}\r\n",
+                "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb",
+                rdb.len(),
+            );
+
+            let mut out = Vec::with_capacity(header.len() + rdb.len());
+            out.extend_from_slice(header.as_bytes());
+            out.extend_from_slice(&rdb);
+            ResponseType::Bytes(out)
+        }
         other => {
             if tx.is_alive() {
                 tx.enqueue(other);
-                String::from("+QUEUED\r\n")
+                ResponseType::Text(String::from("+QUEUED\r\n"))
             } else {
-                exec_op(other, data_cl).await
+                ResponseType::Text(exec_op(other, data_cl).await)
             }
         }
     }
@@ -689,4 +706,9 @@ pub fn make_simple_array_message(results: Vec<String>) -> String {
         out.push_str(&item);
     }
     out
+}
+
+fn empty_rdb() -> Vec<u8> {
+    hex::decode(
+        "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2").expect("Decoding failed")
 }
